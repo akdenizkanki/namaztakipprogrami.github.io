@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akıllı Namaz Asistanı</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #f0f3f4;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px;
+        }
+
+        .container {
+            background-color: white;
+            padding: 20px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 480px;
+            position: relative;
+        }
+
+        /* Başlık & Saat */
+        header { text-align: center; margin-bottom: 20px; }
+        
+        .city-selector {
+            padding: 8px; border-radius: 8px; border: 1px solid #bdc3c7;
+            width: 60%; font-size: 1rem; margin-top: 5px; text-align: center;
+        }
+
+        .live-clock {
+            font-size: 2.8em; font-weight: 800; color: #2c3e50;
+            margin: 10px 0; font-variant-numeric: tabular-nums;
+        }
+
+        .status-msg { height: 20px; font-size: 0.9em; color: #e67e22; }
+
+        /* Liste */
+        .prayer-row {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 15px 10px; border-bottom: 1px solid #f1f1f1;
+            transition: all 0.3s; border-radius: 10px; margin-bottom: 5px;
+        }
+        
+        .prayer-row.active-time {
+            background-color: #e3f2fd; border-left: 6px solid #2196f3;
+        }
+        
+        /* Uyarı Modu (Vakit Az Kaldı) */
+        .prayer-row.warning-mode {
+            background-color: #fff3e0; border-left: 6px solid #e67e22; animation: flashRow 2s infinite;
+        }
+
+        @keyframes flashRow { 0% { opacity: 1; } 50% { opacity: 0.8; } 100% { opacity: 1; } }
+
+        .prayer-info { display: flex; align-items: center; gap: 10px; flex: 1; }
+        .prayer-name { font-weight: 700; color: #34495e; width: 60px; }
+        
+        .time-display {
+            font-family: 'Courier New', monospace; font-weight: bold; font-size: 1.2em;
+            color: #333; background: #eee; padding: 2px 8px; border-radius: 5px;
+        }
+
+        /* Checkbox Buton */
+        .check-btn {
+            border: 2px solid #bdc3c7; background: white; color: #95a5a6;
+            border-radius: 8px; padding: 8px 12px; cursor: pointer;
+            font-size: 0.9em; font-weight: bold; transition: all 0.2s;
+            display: flex; align-items: center; gap: 6px; outline: none;
+        }
+        .check-btn:hover { background-color: #f9f9f9; transform: scale(1.02); }
+
+        .check-btn.completed { background: #27ae60; border-color: #27ae60; color: white; }
+        .check-btn.expired { border-color: #e67e22; color: #e67e22; background: #fff; }
+        
+        .btn-icon { background: none; border: none; color: #3498db; cursor: pointer; font-size: 1.2em; padding: 5px; }
+
+        .bottom-controls { margin-top: 20px; display: flex; gap: 10px; }
+        .main-btn { flex: 1; padding: 12px; border: none; border-radius: 10px; color: white; font-weight: bold; cursor: pointer; font-size: 1em; }
+        .btn-library { background: #8e44ad; }
+        .btn-edit { background: #f39c12; }
+        .btn-save { background: #d35400; display: none; }
+
+        /* ALARM MODALI */
+        #alarmModal {
+            display: none; position: fixed; top:0; left:0; width:100%; height:100%;
+            background: rgba(44, 62, 80, 0.98); z-index: 3000;
+            align-items: center; justify-content: center; flex-direction: column;
+            color: white; text-align: center;
+        }
+        
+        /* Uyarı Tipi Renkleri */
+        .alarm-type-entry { color: #f1c40f; } /* Vakit Girdi */
+        .alarm-type-warning { color: #e74c3c; } /* Vakit Çıkıyor */
+
+        .stop-alarm-btn {
+            background: #ecf0f1; color: #2c3e50; border: none;
+            padding: 20px 50px; font-size: 1.5em; font-weight: bold;
+            border-radius: 50px; cursor: pointer; margin-top: 30px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.3);
+        }
+
+        /* İçerik Modalı */
+        .modal { display: none; position: fixed; top:0; left:0; width:100%; height:100%; background: rgba(0,0,0,0.5); z-index: 2000; align-items: center; justify-content: center; }
+        .modal-content { background: white; padding: 25px; width: 90%; max-width: 500px; max-height: 80vh; overflow-y: auto; border-radius: 15px; position: relative; }
+        .close-btn { position: absolute; right: 20px; top: 15px; font-size: 28px; cursor: pointer; color: #aaa; }
+        .guide-section { background: #f8f9fa; padding: 15px; margin-bottom: 15px; border-left: 5px solid #3498db; border-radius: 5px; }
+        .content-text { white-space: pre-wrap; line-height: 1.6; color: #444; }
+        .time-input { width: 80px; display: none; font-size: 1.2em; text-align: center; }
+    </style>
+</head>
+<body>
+
+<audio id="alarmSound" src="https://assets.mixkit.co/active_storage/sfx/995/995-preview.mp3" preload="auto" loop></audio>
+
+<div id="alarmModal">
+    <i id="alarmIcon" class="fas fa-bell fa-5x" style="margin-bottom: 20px;"></i>
+    <h2 id="alarmTitle" style="margin: 0;">VAKİT GİRDİ!</h2>
+    <h1 id="alarmMessage" style="font-size: 2.5em; margin: 10px 0;"></h1>
+    <button class="stop-alarm-btn" onclick="stopAlarm()">ALARMI DURDUR</button>
+</div>
+
+<div class="container">
+    <header>
+        <select id="citySelect" class="city-selector" onchange="changeCity()">
+            <option value="Istanbul">İstanbul</option>
+            <option value="Ankara">Ankara</option>
+            <option value="Konya">Konya</option>
+            <option value="Izmir">İzmir</option>
+            <option value="Bursa">Bursa</option>
+            <option value="Antalya">Antalya</option>
+            <option value="Adana">Adana</option>
+            <option value="Gaziantep">Gaziantep</option>
+            <option value="Sanliurfa">Şanlıurfa</option>
+            <option value="Trabzon">Trabzon</option>
+            <option value="Erzurum">Erzurum</option>
+            <option value="Diyarbakir">Diyarbakır</option>
+        </select>
+        
+        <div id="liveClock" class="live-clock">--:--:--</div>
+        <div id="statusMsg" class="status-msg"></div>
+    </header>
+
+    <div id="prayer-list">
+        </div>
+
+    <div class="bottom-controls">
+        <button id="editBtn" class="main-btn btn-edit" onclick="toggleEditMode()">
+            <i class="fas fa-pen"></i> Saatleri Düzenle
+        </button>
+        <button id="saveBtn" class="main-btn btn-save" onclick="saveManualTimes()">
+            <i class="fas fa-save"></i> Kaydet
+        </button>
+        <button class="main-btn btn-library" onclick="openLibraryModal()">
+            <i class="fas fa-book-open"></i> Dua ve Sureler
+        </button>
+    </div>
+</div>
+
+<div id="infoModal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn" onclick="closeModal()">&times;</span>
+        <h3 id="modalTitle" style="margin-top:0; border-bottom:1px solid #eee; padding-bottom:10px; color:#2c3e50;">Başlık</h3>
+        <div id="modalBody"></div>
+    </div>
+</div>
+
+<script>
+    // --- 1. İÇERİKLER ---
+    const prayerGuides = {
+        "Sabah": [
+            { title: "Sünnet (2 Rekat)", steps: `**1. Rekat:** Niyet, Tekbir, Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Zammı Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` },
+            { title: "Farz (2 Rekat)", steps: `**1. Rekat:** Niyet (Farz), Tekbir, Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Zammı Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` }
+        ],
+        "Öğle": [
+            { title: "İlk Sünnet (4 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Sadece Ettahiyyatu).\n**3. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde.\n**4. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` },
+            { title: "Farz (4 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu).\n**3. Rekat:** Besmele, Fatiha, Rüku, Secde.\n**4. Rekat:** Besmele, Fatiha, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` },
+            { title: "Son Sünnet (2 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Zammı Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` }
+        ],
+        "İkindi": [
+            { title: "Sünnet (4 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik).\n**3. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Sure, Rüku, Secde.\n**4. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` },
+            { title: "Farz (4 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu).\n**3. Rekat:** Besmele, Fatiha, Rüku, Secde.\n**4. Rekat:** Besmele, Fatiha, Rüku, Secde, Son Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` }
+        ],
+        "Akşam": [
+            { title: "Farz (3 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu).\n**3. Rekat:** Besmele, Fatiha, Rüku, Secde, Son Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` },
+            { title: "Sünnet (2 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Zammı Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` }
+        ],
+        "Yatsı": [
+            { title: "Sünnet (4 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik).\n**3. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Sure, Rüku, Secde.\n**4. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` },
+            { title: "Farz (4 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Ettahiyyatu).\n**3. Rekat:** Besmele, Fatiha, Rüku, Secde.\n**4. Rekat:** Besmele, Fatiha, Rüku, Secde, Son Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` },
+            { title: "Son Sünnet (2 Rekat)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Zammı Sure, Rüku, Secde, Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` },
+            { title: "Vitir (3 Rekat Vacip)", steps: `**1. Rekat:** Sübhaneke, Euzü-Besmele, Fatiha, Zammı Sure, Rüku, Secde.\n**2. Rekat:** Besmele, Fatiha, Sure, Rüku, Secde, Oturuş (Sadece Ettahiyyatu).\n**3. Rekat:** Besmele, Fatiha, Sure -> Tekbir Al (Eller kulaklara) -> Kunut Duaları, Rüku, Secde, Son Oturuş (Ettahiyyatu, Salli, Barik, Rabbena), Selam.` }
+        ]
+    };
+
+    const libraryData = [
+        { title: "Fatiha Suresi", text: "Bismillâhi’r-Rahmâni’r-Rahîm.\n1- Elhamdulillâhi Rabbi’l-âlemîn.\n2- Er-Rahmâni’r-Rahîm.\n3- Mâliki yevmi’d-dîn.\n4- İyyâke na’budu ve iyyâke neste’în.\n5- İhdine’s-sırâta’l-mustakîm.\n6- Sırâta’l-lezîne en’amte aleyhim. Ğayri’l-meğdûbi aleyhim ve le’d-dâllîn." },
+        { title: "Ayetel Kürsi", text: "Allâhü lâ ilâhe illâ hüvel hayyül kayyûm, lâ te'huzühu sinetün velâ nevm, lehu mâ fi's-semâvâti ve ma fi'l-ardı, men zellezi yeşfe'u indehu illâ bi'iznih, ya'lemü mâ beyne eydiyhim ve mâ halfehüm, ve lâ yuhîtûne bi şey'in min ilmihî illâ bima şâe vesia kursiyyuhu's-semâvâti ve'larda, ve lâ yeûduhû hıfzuhümâ ve hüve'l aliyyul azim." },
+        { title: "Fil Suresi", text: "Bismillâhi’r-Rahmâni’r-Rahîm.\n1- Elemtera keyfe fe’ale Rabbuke bi-ashâbi’l-fîl. Elem yec’al keydehum fî tadlîl. Ve ersele ’aleyhim tayran ebâbîl. Termîhim bi-hicâratin min siccîl. Fece’alehum ke’asfin me’kûl." },
+        { title: "Kureyş Suresi", text: "Bismillâhi’r-Rahmâni’r-Rahîm.\n1- Li-îlâfi kurayş. Îlâfihim rihlete-ş-şitâ-i ve's-sayf. Felya’budû rabbe hâżâ-lbeyt. Elleżî et’amehum min cû’in ve âmenehum min ḣavf." },
+        { title: "Maun Suresi", text: "Bismillâhi’r-Rahmâni’r-Rahîm.\n1- Eraeytellezî yukezzibu bi’d-dîn. Fezâlike’l-lezî yedu’ul-yetîm. Ve lâ yehuddu alâ ta’âmi’l-miskîn. Feveylun lil-musallîn. Ellezînehum an salâtihim sâhûn. Ellezînehum yurâûn. Ve yemne’ûne’l-mâ’ûn." },
+        { title: "Kevser Suresi", text: "İnnâ a’taynâ ke’l-kevser. Fesalli li-Rabbike ve’nhar. İnne şâni’eke huve’l-ebter." },
+        { title: "Kafirun Suresi", text: "Gul yâ eyyuhe’l-kâfirûn. Lâ a’budu mâ ta’budûn. Ve lâ entum âbidûne mâ a’bud. Velâ ene âbidun mâ abettum. Velâ entum âbidûne mâ a’bud. Lekum dînukum veliye dîn." },
+        { title: "Nasr Suresi", text: "İzâ câe nasrullâhi ve’l-fethu. Ve raeyte’n-nâse yedhulûne fî dînillâhi efvâcâ. Fe sebbih bi-hamdi Rabbike vestağfirhu innehû kâne tevvâbâ." },
+        { title: "Tebbet Suresi", text: "Tebbet yedâ ebî lehebin ve tebb. Mâ ağnâ ‘anhu mâluhû ve mâ keseb. Seyaslâ nâran zâte leheb. Vemraetuhû hammâlete’l-hatab. Fî cîdihâ hablun min mesed." },
+        { title: "İhlas Suresi", text: "Gul huvallâhu ehad. Allâhu’s-samed. Lem yelid ve lem yûled. Ve lem yekun lehû kufuven ahad." },
+        { title: "Felak Suresi", text: "Gul e’ûzu bi-Rabbi’l-felak. Min şerri mâ halak. Ve min şerri ğasigın izâ vegab. Ve min şerri’n-neffâsâti fi’l-ugad. Ve min şerri hâsidin izâ hased." },
+        { title: "Nas Suresi", text: "Gul e’ûzu bi-Rabbi’n-nâs. Meliki’n-nâs. İlâhi’n-nâs. Min şerri’l-vesvâsi’l-hânnâs. Ellezî yuvesvisu fî sudûri’n-nâs. Mine’l-cinneti ve’n-nâs." },
+        { title: "Sübhaneke", text: "Subhânekellâhumme ve bi hamdik ve tebârakesmuk ve teâlâ cedduk (ve celle senâuk) ve lâ ilâhe ğayruk." },
+        { title: "Ettehiyyâtu", text: "Ettehiyyâtu lillâhi ve’s-salevâtu ve’t-tayyibâtu Esselâmu aleyke eyyuhen-Nebiyyu ve rahmetullahi ve berakâtuhu. Esselâmu aleynâ ve alâ ibâdillâhis-Sâlihîn. Eşhedu en lâ ilâhe illallâh ve eşhedu enne Muhammeden abduhû ve Rasuluh." },
+        { title: "Allâhumme Salli-Barik", text: "Allâhumme salli/barik alâ Muhammedin ve alâ âli Muhammed. Kemâ salleyte/barekte alâ İbrahime ve alâ âli İbrahim. İnneke hamidun mecîd." },
+        { title: "Rabbenâ", text: "Rabbenâ âtina fid'dunyâ haseneten ve fil'âhirati haseneten ve gınâ azâbennâr. Rabbenâğfirlî ve li-vâlideyye ve lil-Mu'minine yevme yekûmu'l hisâb." },
+        { title: "Kunut Duaları -1", text: "Allâhumme innâ nesteînuke ve nestağfiruke ve nestehdik. Ve nu'minu bike ve netûbu ileyk. Ve netevekkelu aleyke ve nusni aleykel-hayra kullehu neşkuruke ve lâ nekfuruke ve nahleu ve netruku men yefcuruk" },
+		{ title: "Kunut Duaları -2", text: "Allâhumme iyyâke na'budu ve leke nusalli ve nescudu ve ileyke nes'a ve nahfidu nercû rahmeteke ve nahşâ azâbeke inne azâbeke bilkuffâri mulhık" }
+  
+    ];
+
+    // --- 2. AYARLAR ---
+    const prayerKeys = [
+        { label: "Sabah", key: "Fajr", nextKey: "Sunrise" }, // Sabah'ın bitişi Güneş
+        { label: "Öğle", key: "Dhuhr", nextKey: "Asr" },    // Öğle'nin bitişi İkindi
+        { label: "İkindi", key: "Asr", nextKey: "Maghrib" }, // İkindi'nin bitişi Akşam
+        { label: "Akşam", key: "Maghrib", nextKey: "Isha" }, // Akşam'ın bitişi Yatsı
+        { label: "Yatsı", key: "Isha", nextKey: null }       // Yatsı için bitiş uyarısı yok
+    ];
+
+    let currentTimes = {};
+    let isEditMode = false;
+    let handledAlarms = {}; // Çalan alarmları takip et { "Sabah": true, "Sabah-Warn": true }
+    let prayerStatus = { date: new Date().toDateString(), Sabah: false, Öğle: false, İkindi: false, Akşam: false, Yatsı: false };
+
+    // --- 3. BAŞLANGIÇ ---
+    window.onload = function() {
+        const savedCity = localStorage.getItem("selectedCity");
+        if(savedCity) document.getElementById("citySelect").value = savedCity;
+
+        const savedTimes = localStorage.getItem("savedTimes");
+        if(savedTimes) {
+            currentTimes = JSON.parse(savedTimes);
+        } else {
+            fetchPrayerTimes(document.getElementById("citySelect").value || "Istanbul");
+        }
+
+        loadPrayerStatus();
+        
+        setInterval(updateClock, 1000);
+        renderPrayers();
+
+        // Tarayıcı ses izni için
+        document.body.addEventListener('click', function() {
+            const audio = document.getElementById("alarmSound");
+            if(audio.paused) { audio.muted = true; audio.play().then(() => { audio.pause(); audio.muted = false; }).catch(()=>{}); }
+        }, { once: true });
+    };
+
+    // --- 4. API VERİSİ ---
+    async function fetchPrayerTimes(city) {
+        document.getElementById("statusMsg").innerText = "Veriler güncelleniyor...";
+        try {
+            const res = await fetch(`https://api.aladhan.com/v1/timingsByCity?city=${city}&country=Turkey&method=13`);
+            const data = await res.json();
+            const t = data.data.timings;
+            
+            // Namazları + Güneş'i alıyoruz
+            prayerKeys.forEach(p => currentTimes[p.label] = t[p.key]);
+            currentTimes["Sunrise"] = t["Sunrise"]; // Güneş saatini de kaydet
+
+            localStorage.setItem("selectedCity", city);
+            localStorage.setItem("savedTimes", JSON.stringify(currentTimes));
+            document.getElementById("statusMsg").innerText = "";
+            renderPrayers();
+        } catch(e) {
+            document.getElementById("statusMsg").innerText = "Hata! İnternet yok.";
+        }
+    }
+    function changeCity() { fetchPrayerTimes(document.getElementById("citySelect").value); }
+
+    // --- 5. DURUM YÖNETİMİ ---
+    function loadPrayerStatus() {
+        const saved = JSON.parse(localStorage.getItem("prayerStatus"));
+        const today = new Date().toDateString();
+        if(saved && saved.date === today) {
+            prayerStatus = saved;
+        } else {
+            prayerStatus = { date: today, Sabah: false, Öğle: false, İkindi: false, Akşam: false, Yatsı: false };
+            handledAlarms = {};
+            savePrayerStatus();
+        }
+    }
+    function savePrayerStatus() {
+        localStorage.setItem("prayerStatus", JSON.stringify(prayerStatus));
+        renderPrayers();
+    }
+
+    // --- 6. SAAT & AKILLI ALARM MANTIĞI ---
+    // Bir saatten dakika çıkaran yardımcı fonksiyon
+    function subtractMinutes(timeStr, mins) {
+        if(!timeStr) return null;
+        let [h, m] = timeStr.split(':').map(Number);
+        let date = new Date();
+        date.setHours(h, m, 0, 0);
+        date.setMinutes(date.getMinutes() - mins);
+        return date.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function updateClock() {
+        const now = new Date();
+        const timeStr = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        const hm = now.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+        
+        document.getElementById("liveClock").innerText = timeStr;
+
+        // DÖNGÜSEL KONTROL
+        prayerKeys.forEach(p => {
+            const currentName = p.label;
+            
+            // 1. TİP ALARM: Vakit Girdi! (Standart)
+            if(currentTimes[currentName] === hm && !handledAlarms[currentName + "-Entry"]) {
+                triggerAlarm(currentName, "GİRDİ", "alarm-type-entry");
+                handledAlarms[currentName + "-Entry"] = true;
+            }
+
+            // 2. TİP ALARM: Vakit Çıkıyor! (30dk Kuralı)
+            // Yatsı için bu kontrolü yapmıyoruz (p.nextKey null)
+            if(p.nextKey) {
+                // Bir sonraki vaktin saatini bul (Örn: İkindi)
+                // Dikkat: Sabah için 'Sunrise', Öğle için 'İkindi' verisini kullanıyoruz.
+                // currentTimes içinde 'Sunrise' var mı? Evet fetch ile aldık.
+                // Diğer vakitler için p.nextKey, prayerKeys içinde başka bir label değil, API key'ine bakmamız lazım
+                // Düzeltme: prayerKeys yapısında nextKey'i doğrudan "Zamanın adı" olarak kullandım.
+                // Ancak API'den gelen veride 'Asr' var ama bizim currentTimes keylerimiz Türkçe 'İkindi'.
+                // Bu yüzden mapping yapmamız lazım.
+                
+                let nextTimeVal = "";
+                if(p.nextKey === "Sunrise") nextTimeVal = currentTimes["Sunrise"];
+                else {
+                    // nextKey api key'i (örn Asr). Bunu bulmamız lazım.
+                    // currentTimes'da biz Türkçe etiketlerle saklıyoruz.
+                    // O yüzden prayerKeys dizisinden label'ı bulmalıyız.
+                    const nextObj = prayerKeys.find(k => k.key === p.nextKey);
+                    if(nextObj) nextTimeVal = currentTimes[nextObj.label];
+                }
+
+                if(nextTimeVal) {
+                    const warningTime = subtractMinutes(nextTimeVal, 30);
+                    
+                    // Eğer şu an == Uyarı saati VE Namaz kılınmadıysa
+                    if(hm === warningTime && !prayerStatus[currentName] && !handledAlarms[currentName + "-Warn"]) {
+                        triggerAlarm(currentName, "ÇIKIYOR! (SON 30 DK)", "alarm-type-warning");
+                        handledAlarms[currentName + "-Warn"] = true;
+                    }
+                }
+            }
+        });
+        
+        if(now.getSeconds() === 0) renderPrayers();
+    }
+
+    function triggerAlarm(name, typeText, colorClass) {
+        const modal = document.getElementById("alarmModal");
+        if(modal.style.display === "flex") return; // Zaten çalıyorsa bölme
+
+        const icon = document.getElementById("alarmIcon");
+        const title = document.getElementById("alarmTitle");
+        const msg = document.getElementById("alarmMessage");
+
+        // Stilleri ayarla
+        icon.className = "fas fa-bell fa-5x " + colorClass;
+        title.className = colorClass;
+        title.innerText = `VAKİT ${typeText}`;
+        
+        if(typeText.includes("ÇIKIYOR")) {
+             msg.innerText = `${name} Namazını Kılmadın!`;
+        } else {
+             msg.innerText = `${name} Vakti Girdi.`;
+        }
+
+        modal.style.display = "flex";
+        
+        const audio = document.getElementById("alarmSound");
+        audio.currentTime = 0;
+        audio.play().catch(e => console.log("Otomatik ses engellendi."));
+    }
+
+    window.stopAlarm = function() {
+        const audio = document.getElementById("alarmSound");
+        audio.pause();
+        audio.currentTime = 0;
+        document.getElementById("alarmModal").style.display = "none";
+    }
+
+    // --- 7. LİSTELEME ---
+    function renderPrayers() {
+        const listEl = document.getElementById("prayer-list");
+        if(!Object.keys(currentTimes).length) return;
+        
+        listEl.innerHTML = "";
+        const now = new Date();
+        const curMins = now.getHours() * 60 + now.getMinutes();
+        
+        const pMins = prayerKeys.map(p => {
+            const [h, m] = currentTimes[p.label].split(':').map(Number);
+            return { ...p, mins: h * 60 + m };
+        });
+
+        pMins.forEach((p, idx) => {
+            let nextP = pMins[idx+1];
+            let isExpired = false;
+            
+            // Bitiş kontrolü için yine aynı mantık (Sabah -> Güneş)
+            let limitMins = 9999;
+            if(p.label === "Sabah" && currentTimes["Sunrise"]) {
+                const [sh, sm] = currentTimes["Sunrise"].split(':').map(Number);
+                limitMins = sh * 60 + sm;
+            } else if (nextP) {
+                limitMins = nextP.mins;
+            }
+
+            if(curMins >= limitMins) isExpired = true;
+
+            // Aktif vakit
+            let isActive = false;
+            if(curMins >= p.mins && curMins < limitMins) isActive = true;
+
+            // Uyarı Modu Görseli (Son 30 dk)
+            let isWarning = false;
+            if(isActive && !prayerStatus[p.label]) {
+                if(limitMins - curMins <= 30 && limitMins - curMins > 0) isWarning = true;
+            }
+
+            // Buton
+            let btnClass = "check-btn";
+            let btnText = '<i class="far fa-square"></i> Kıldım';
+            
+            if(prayerStatus[p.label]) {
+                btnClass += " completed";
+                btnText = '<i class="fas fa-check-square"></i> Kılındı';
+                isWarning = false; // Kılındıysa uyarıyı kaldır
+            } else if (isExpired && !isActive) {
+                btnClass += " expired"; 
+                btnText = '<i class="fas fa-exclamation-circle"></i> Vakit Geçti';
+            }
+
+            let rowClass = "prayer-row";
+            if(isActive) rowClass += " active-time";
+            if(isWarning) rowClass += " warning-mode"; // Turuncu yanıp sönme
+
+            listEl.innerHTML += `
+            <div class="${rowClass}">
+                <div class="prayer-info">
+                    <div class="prayer-name">${p.label}</div>
+                    <div class="time-display" style="${isEditMode?'display:none':''}">${currentTimes[p.label]}</div>
+                    <input type="time" class="time-input" id="inp-${p.label}" value="${currentTimes[p.label]}" style="${isEditMode?'display:block':''}">
+                    <button class="btn-icon" onclick="openInfo('${p.label}')"><i class="fas fa-info-circle"></i></button>
+                </div>
+                <div>
+                    <button class="${btnClass}" onclick="togglePrayed('${p.label}')">
+                        ${btnText}
+                    </button>
+                </div>
+            </div>`;
+        });
+    }
+
+    window.togglePrayed = function(name) {
+        prayerStatus[name] = !prayerStatus[name];
+        savePrayerStatus();
+    }
+
+    // --- 8. DİĞER ---
+    window.toggleEditMode = function() {
+        isEditMode = !isEditMode;
+        document.getElementById("editBtn").style.display = isEditMode ? "none" : "block";
+        document.getElementById("saveBtn").style.display = isEditMode ? "block" : "none";
+        renderPrayers();
+    }
+    window.saveManualTimes = function() {
+        prayerKeys.forEach(p => {
+            currentTimes[p.label] = document.getElementById(`inp-${p.label}`).value;
+        });
+        localStorage.setItem("savedTimes", JSON.stringify(currentTimes));
+        toggleEditMode();
+    }
+
+    // Modals (Değişmedi)
+    const modal = document.getElementById("infoModal");
+    window.openInfo = function(name) {
+        document.getElementById("modalTitle").innerText = name + " Namazı Kılınışı";
+        let h = "";
+        if(prayerGuides[name]) {
+            prayerGuides[name].forEach(g => {
+                let txt = g.steps.replace(/\*\*/g, "").replace(/\* /g, "• ");
+                h += `<div class="guide-section"><h4>${g.title}</h4><div class="content-text">${txt}</div></div>`;
+            });
+        }
+        document.getElementById("modalBody").innerHTML = h;
+        modal.style.display = "flex";
+    }
+    window.openLibraryModal = function() {
+        document.getElementById("modalTitle").innerText = "Dua ve Sureler";
+        let h = "";
+        libraryData.forEach(d => {
+            h += `<div class="guide-section"><h4>${d.title}</h4><div class="content-text">${d.text}</div></div>`;
+        });
+        document.getElementById("modalBody").innerHTML = h;
+        modal.style.display = "flex";
+    }
+    window.closeModal = function() { modal.style.display = "none"; }
+    window.onclick = function(e) { if(e.target == modal) closeModal(); }
+</script>
+</body>
+</html>
